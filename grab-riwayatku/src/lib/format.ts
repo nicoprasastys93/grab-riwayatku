@@ -1,5 +1,43 @@
 const DAYS = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+const DAYS_LONG = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+const MONTHS_LONG = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+];
+
+/** Epoch ms -> "Rab" */
+export function formatDayShort(timestamp: number) {
+  return DAYS[new Date(timestamp).getDay()];
+}
+
+/** Epoch ms -> "Des" */
+export function formatMonthShort(timestamp: number) {
+  return MONTHS[new Date(timestamp).getMonth()];
+}
+
+/** Epoch ms -> "Desember", atau "Desember 2025" bila bukan tahun ini. */
+export function formatMonthLabel(timestamp: number, now = Date.now()) {
+  const d = new Date(timestamp);
+  const month = MONTHS_LONG[d.getMonth()];
+  return d.getFullYear() === new Date(now).getFullYear() ? month : `${month} ${d.getFullYear()}`;
+}
+
+/** Epoch ms -> "Senin, 7 Desember 2026" */
+export function formatDateLong(timestamp: number) {
+  const d = new Date(timestamp);
+  return `${DAYS_LONG[d.getDay()]}, ${d.getDate()} ${MONTHS_LONG[d.getMonth()]} ${d.getFullYear()}`;
+}
 
 /** 12000 -> "12.000" */
 export function formatThousands(value: number) {

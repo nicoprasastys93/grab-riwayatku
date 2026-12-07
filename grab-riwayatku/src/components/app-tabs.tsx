@@ -12,8 +12,8 @@ export default function AppTabs() {
       backgroundColor={colors.background}
       indicatorColor={colors.backgroundElement}
       labelStyle={{ selected: { color: colors.text } }}>
-      <NativeTabs.Trigger name="(parkir)">
-        <NativeTabs.Trigger.Label>Parkir</NativeTabs.Trigger.Label>
+      <NativeTabs.Trigger name="(riwayat)">
+        <NativeTabs.Trigger.Label>Riwayat</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon
           src={require('@/assets/images/tabIcons/home.png')}
           renderingMode="template"

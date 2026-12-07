@@ -2,7 +2,7 @@ import { Stack } from 'expo-router';
 
 import { useTheme } from '@/hooks/use-theme';
 
-export default function ParkirLayout() {
+export default function RiwayatLayout() {
   const theme = useTheme();
 
   return (

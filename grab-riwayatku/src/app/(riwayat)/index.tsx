@@ -1,13 +1,16 @@
 import { router } from 'expo-router';
-import { Platform, Pressable, SectionList, StyleSheet, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { AppState, Platform, Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { DateStrip } from '@/components/date-strip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   dayKey,
+  formatDate,
   formatDateTime,
   formatDayLabel,
   formatRupiah,
@@ -15,7 +18,11 @@ import {
   formatTime,
 } from '@/lib/format';
 import { useParkingLedger, type ParkingEntry, type ParkingEntryType } from '@/lib/parking-ledger';
-import { useTipsLedger, type TipEntry, type TipsLedger } from '@/lib/tips-ledger';
+import { addDays, periodOf, startOfDay, type Period, type PeriodMode } from '@/lib/period';
+import { useTipsLedger, type TipEntry } from '@/lib/tips-ledger';
+
+/** Strip tanggal selalu bisa digeser minimal sejauh ini ke belakang, walau belum ada catatan lama. */
+const MIN_STRIP_DAYS = 30;
 
 type HistoryItem =
   | { kind: 'parking'; key: string; at: number; entry: ParkingEntry }
@@ -58,13 +65,70 @@ function groupByDay(history: HistoryItem[]): HistorySection[] {
   return sections;
 }
 
-export default function ParkingScreen() {
+/** Total biaya parkir tepat sebelum `time`: saldo setelah transaksi terakhir sebelum waktu itu. */
+function parkingBalanceBefore(history: ParkingEntry[], time: number) {
+  const entry = history.find((e) => e.at < time);
+  if (entry) return entry.balanceAfter;
+  // Tidak ada transaksi tersimpan sebelum `time`: pakai saldo sebelum transaksi tertua.
+  const oldest = history[history.length - 1];
+  if (!oldest) return 0;
+  return oldest.type === 'add'
+    ? oldest.balanceAfter - oldest.amount
+    : oldest.balanceAfter + oldest.amount;
+}
+
+export default function RiwayatScreen() {
   const theme = useTheme();
   const safeAreaInsets = useSafeAreaInsets();
   const ledger = useParkingLedger();
   const tips = useTipsLedger();
-  const history = mergeHistory(ledger.history, tips.history);
+
+  const [today, setToday] = useState(() => startOfDay(Date.now()));
+  const [mode, setMode] = useState<PeriodMode>('day');
+  // Hari acuan yang dipilih; null berarti ikut hari ini (juga setelah lewat tengah malam).
+  const [selectedDay, setSelectedDay] = useState<number | null>(null);
+
+  // Perbarui "hari ini" saat app dibuka lagi, mis. keesokan harinya.
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') setToday(startOfDay(Date.now()));
+    });
+    return () => subscription.remove();
+  }, []);
+
+  const period = periodOf(mode, selectedDay ?? today);
+  const isCurrentPeriod = period.end > today;
+
+  function selectPeriod(next: Period) {
+    // Di mode mingguan, minggu lampau diwakili hari terakhirnya agar Harian membuka hari itu.
+    setSelectedDay(next.end > today ? null : addDays(next.end, -1));
+  }
+
+  function openAddSheet(href: '/add-parking' | '/add-tips') {
+    // Catatan baru selalu tercatat hari ini, jadi tampilkan periode yang memuat hari ini.
+    setSelectedDay(null);
+    router.push(href);
+  }
+
+  const stripFrom = Math.min(
+    addDays(today, -(MIN_STRIP_DAYS - 1)),
+    ledger.history[ledger.history.length - 1]?.at ?? Infinity,
+    tips.history[tips.history.length - 1]?.at ?? Infinity,
+  );
+
+  const inPeriod = (at: number) => at >= period.start && at < period.end;
+  const parkingInPeriod = ledger.history.filter((e) => inPeriod(e.at));
+  const tipsInPeriod = tips.history.filter((e) => inPeriod(e.at));
+
+  const parkingBalance = parkingBalanceBefore(ledger.history, period.end);
+  const lastAdd = parkingInPeriod.find((e) => e.type === 'add') ?? null;
+  const lastSubtract = parkingInPeriod.find((e) => e.type === 'subtract') ?? null;
+  const tipsTotal = tipsInPeriod.reduce((sum, e) => sum + e.amount, 0);
+  const lastTip = tipsInPeriod[0] ?? null;
+
+  const history = mergeHistory(parkingInPeriod, tipsInPeriod);
   const sections = groupByDay(history);
+  const hasAnyEntry = ledger.history.length > 0 || tips.history.length > 0;
 
   // Di iOS, safe area bawah dari NativeTabs sudah mencakup tinggi tab bar (iPhone) dan
   // tab bar iPad ada di atas, jadi ruang tambahan untuk tab bar hanya diperlukan di Android.
@@ -90,6 +154,8 @@ export default function ParkingScreen() {
         sections={sections}
         keyExtractor={(item) => item.key}
         stickySectionHeadersEnabled={false}
+        // Tanpa ini iOS mulai di offset 0, sehingga baris paling atas tertutup status bar.
+        contentOffset={Platform.OS === 'ios' ? { x: 0, y: -safeAreaInsets.top } : undefined}
         contentInset={{
           top: safeAreaInsets.top,
           left: safeAreaInsets.left,
@@ -107,12 +173,14 @@ export default function ParkingScreen() {
         ]}
         ListHeaderComponent={
           <View style={{ gap: Spacing.four }}>
-            <View style={{ gap: Spacing.one }}>
-              <ThemedText type="subtitle">Biaya Parkir</ThemedText>
-              <ThemedText themeColor="textSecondary">
-                Catat biaya parkir dan tips dari penumpang.
-              </ThemedText>
-            </View>
+            <DateStrip
+              mode={mode}
+              onModeChange={setMode}
+              selected={period}
+              onSelect={selectPeriod}
+              from={stripFrom}
+              today={today}
+            />
 
             <ThemedView
               type="backgroundElement"
@@ -123,7 +191,9 @@ export default function ParkingScreen() {
                 gap: Spacing.one,
               }}>
               <ThemedText type="small" themeColor="textSecondary">
-                Total biaya parkir
+                {isCurrentPeriod
+                  ? 'Total biaya parkir'
+                  : `Total biaya parkir s.d. ${formatDate(addDays(period.end, -1))}`}
               </ThemedText>
               <ThemedText
                 selectable
@@ -135,27 +205,23 @@ export default function ParkingScreen() {
                   fontWeight: 700,
                   fontVariant: ['tabular-nums'],
                 }}>
-                {formatRupiah(ledger.balance)}
+                {formatRupiah(parkingBalance)}
               </ThemedText>
             </ThemedView>
 
             <View style={{ gap: Spacing.two }}>
-              <LastUpdateCard title="Terakhir ditambah" type="add" entry={ledger.lastAdd} />
-              <LastUpdateCard
-                title="Terakhir dikurangi"
-                type="subtract"
-                entry={ledger.lastSubtract}
-              />
-              <TipsCard tips={tips} />
+              <LastUpdateCard title="Terakhir ditambah" type="add" entry={lastAdd} />
+              <LastUpdateCard title="Terakhir dikurangi" type="subtract" entry={lastSubtract} />
+              <TipsCard total={tipsTotal} last={lastTip} />
             </View>
 
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two }}>
               <ThemedText type="smallBold" style={{ fontSize: 18, lineHeight: 24 }}>
-                Riwayat
+                Catatan
               </ThemedText>
               {history.length > 0 ? (
                 <ThemedText type="small" themeColor="textSecondary">
-                  {history.length} catatan
+                  {history.length} entri
                 </ThemedText>
               ) : null}
             </View>
@@ -178,7 +244,11 @@ export default function ParkingScreen() {
         )}
         ListEmptyComponent={
           <ThemedText type="small" themeColor="textSecondary" style={{ paddingTop: Spacing.two }}>
-            Belum ada catatan. Tekan Add Parking atau Add Tips untuk mulai mencatat.
+            {!hasAnyEntry
+              ? 'Belum ada catatan. Tekan Add Parking atau Add Tips untuk mulai mencatat.'
+              : mode === 'day'
+                ? 'Tidak ada catatan di tanggal ini.'
+                : 'Tidak ada catatan di minggu ini.'}
           </ThemedText>
         }
       />
@@ -204,12 +274,12 @@ export default function ParkingScreen() {
           <FooterButton
             label="+ Add Parking"
             color={theme.positive}
-            onPress={() => router.push('/add-parking')}
+            onPress={() => openAddSheet('/add-parking')}
           />
           <FooterButton
             label="+ Add Tips"
             color={theme.tip}
-            onPress={() => router.push('/add-tips')}
+            onPress={() => openAddSheet('/add-tips')}
           />
         </View>
       </View>
@@ -250,10 +320,9 @@ function FooterButton({
   );
 }
 
-function TipsCard({ tips }: { tips: TipsLedger }) {
+function TipsCard({ total, last }: { total: number; last: TipEntry | null }) {
   const theme = useTheme();
-  const last = tips.lastTip;
-  const totalColor = tips.total < 0 ? theme.negative : theme.tip;
+  const totalColor = total < 0 ? theme.negative : theme.tip;
 
   return (
     <ThemedView
@@ -273,7 +342,7 @@ function TipsCard({ tips }: { tips: TipsLedger }) {
           selectable
           type="smallBold"
           style={{ color: totalColor, fontVariant: ['tabular-nums'] }}>
-          {formatRupiah(tips.total)}
+          {formatRupiah(total)}
         </ThemedText>
       </View>
       {last ? (
