@@ -1,5 +1,6 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { SymbolView } from 'expo-symbols';
+import { useEffect, useState, type ComponentProps } from 'react';
 import { AppState, Platform, Pressable, SectionList, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -15,7 +16,7 @@ import {
   formatSignedRupiah,
   formatTime,
 } from '@/lib/format';
-import { useParkingLedger, type ParkingEntry } from '@/lib/parking-ledger';
+import { parkingBalanceBefore, useParkingLedger, type ParkingEntry } from '@/lib/parking-ledger';
 import { addDays, periodOf, startOfDay, type Period, type PeriodMode } from '@/lib/period';
 import { useTipsLedger, type TipEntry } from '@/lib/tips-ledger';
 
@@ -75,18 +76,6 @@ function groupByDay(history: HistoryItem[]): HistorySection[] {
     }
   }
   return sections;
-}
-
-/** Total biaya parkir tepat sebelum `time`: saldo setelah transaksi terakhir sebelum waktu itu. */
-function parkingBalanceBefore(history: ParkingEntry[], time: number) {
-  const entry = history.find((e) => e.at < time);
-  if (entry) return entry.balanceAfter;
-  // Tidak ada transaksi tersimpan sebelum `time`: pakai saldo sebelum transaksi tertua.
-  const oldest = history[history.length - 1];
-  if (!oldest) return 0;
-  return oldest.type === 'add'
-    ? oldest.balanceAfter - oldest.amount
-    : oldest.balanceAfter + oldest.amount;
 }
 
 export default function RiwayatScreen() {
@@ -235,6 +224,18 @@ export default function RiwayatScreen() {
             item={item}
             isFirst={index === 0}
             isLast={index === section.data.length - 1}
+            onEdit={() =>
+              router.push({
+                pathname: item.kind === 'parking' ? '/add-parking' : '/add-tips',
+                params: { id: item.entry.id },
+              })
+            }
+            onDelete={() =>
+              router.push({
+                pathname: '/delete-entry',
+                params: { kind: item.kind, id: item.entry.id },
+              })
+            }
           />
         )}
         ListEmptyComponent={
@@ -437,10 +438,14 @@ function HistoryRow({
   item,
   isFirst,
   isLast,
+  onEdit,
+  onDelete,
 }: {
   item: HistoryItem;
   isFirst: boolean;
   isLast: boolean;
+  onEdit: () => void;
+  onDelete: () => void;
 }) {
   const theme = useTheme();
   const radius = Spacing.three;
@@ -504,6 +509,50 @@ function HistoryRow({
           {detail}
         </ThemedText>
       </View>
+      <View style={{ flexDirection: 'row', marginRight: -Spacing.one }}>
+        <IconButton
+          icon={{ ios: 'pencil', android: 'edit', web: 'edit' }}
+          color={theme.textSecondary}
+          accessibilityLabel={`Edit ${title}`}
+          onPress={onEdit}
+        />
+        <IconButton
+          icon={{ ios: 'trash', android: 'delete', web: 'delete' }}
+          color={theme.negative}
+          accessibilityLabel={`Hapus ${title}`}
+          onPress={onDelete}
+        />
+      </View>
     </View>
+  );
+}
+
+function IconButton({
+  icon,
+  color,
+  accessibilityLabel,
+  onPress,
+}: {
+  icon: ComponentProps<typeof SymbolView>['name'];
+  color: string;
+  accessibilityLabel: string;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      hitSlop={Spacing.one}
+      onPress={onPress}
+      style={({ pressed }) => ({
+        width: 36,
+        height: 36,
+        alignItems: 'center',
+        justifyContent: 'center',
+        borderRadius: 18,
+        opacity: pressed ? 0.5 : 1,
+      })}>
+      <SymbolView name={icon} tintColor={color} size={18} />
+    </Pressable>
   );
 }

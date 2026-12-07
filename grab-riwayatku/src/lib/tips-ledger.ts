@@ -71,6 +71,53 @@ export function addTip(given: number, price: number): TipResult {
   return { ok: true, entry };
 }
 
+/** Total tips sebelum entri tertua yang masih tersimpan (riwayat dibatasi MAX_HISTORY). */
+function totalBeforeOldest(history: TipEntry[]) {
+  const oldest = history[history.length - 1];
+  return oldest ? oldest.totalAfter - oldest.amount : 0;
+}
+
+/** Hitung ulang total setelah tiap entri, dari yang tertua, lalu simpan. */
+function rebuildAndSave(history: TipEntry[], base: number) {
+  const rebuilt: TipEntry[] = new Array(history.length);
+  let total = base;
+  for (let i = history.length - 1; i >= 0; i--) {
+    total += history[i].amount;
+    rebuilt[i] = { ...history[i], totalAfter: total };
+  }
+  store.set({ total, lastTip: rebuilt[0] ?? null, history: rebuilt });
+}
+
+/** Ubah uang yang dikasih dan harga sebuah entri tips; waktunya tetap. */
+export function updateTip(
+  id: string,
+  given: number,
+  price: number,
+): { ok: true } | { ok: false; error: string } {
+  const error = validateTip(given, price);
+  if (error) return { ok: false, error };
+
+  const { history } = store.get();
+  if (!history.some((e) => e.id === id)) {
+    return { ok: false, error: 'Catatan tidak ditemukan.' };
+  }
+  const next = history.map((e) => (e.id === id ? { ...e, given, price, amount: given - price } : e));
+  rebuildAndSave(next, totalBeforeOldest(history));
+  return { ok: true };
+}
+
+export function deleteTip(id: string): { ok: true } | { ok: false; error: string } {
+  const { history } = store.get();
+  if (!history.some((e) => e.id === id)) {
+    return { ok: false, error: 'Catatan tidak ditemukan.' };
+  }
+  rebuildAndSave(
+    history.filter((e) => e.id !== id),
+    totalBeforeOldest(history),
+  );
+  return { ok: true };
+}
+
 export function useTipsLedger() {
   return useSyncExternalStore(store.subscribe, store.get, store.getServerSnapshot);
 }

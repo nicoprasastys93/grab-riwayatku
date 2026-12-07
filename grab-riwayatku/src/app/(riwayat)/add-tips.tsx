@@ -1,21 +1,34 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Keyboard, Pressable, View } from 'react-native';
 
 import { AmountInput } from '@/components/amount-input';
+import { PinPrompt } from '@/components/pin-prompt';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { formatRupiah, formatSignedRupiah } from '@/lib/format';
-import { addTip, useTipsLedger, validateTip } from '@/lib/tips-ledger';
+import { formatDateTime, formatRupiah, formatSignedRupiah } from '@/lib/format';
+import { addTip, updateTip, useTipsLedger, validateTip } from '@/lib/tips-ledger';
+
+const SHEET_STYLE = {
+  paddingHorizontal: Spacing.four,
+  paddingTop: Spacing.four,
+  paddingBottom: Spacing.four,
+  gap: Spacing.three,
+} as const;
 
 export default function AddTipsSheet() {
   const theme = useTheme();
   const tips = useTipsLedger();
 
-  const [givenDigits, setGivenDigits] = useState('');
-  const [priceDigits, setPriceDigits] = useState('');
+  // Dengan `id`, sheet ini mengedit catatan yang sudah ada (setelah PIN benar).
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const editing = id ? tips.history.find((e) => e.id === id) : undefined;
+  const [unlocked, setUnlocked] = useState(!id);
+
+  const [givenDigits, setGivenDigits] = useState(editing ? String(editing.given) : '');
+  const [priceDigits, setPriceDigits] = useState(editing ? String(editing.price) : '');
 
   const given = givenDigits ? Number(givenDigits) : 0;
   const price = priceDigits ? Number(priceDigits) : 0;
@@ -26,24 +39,42 @@ export default function AddTipsSheet() {
   const canSave = bothFilled && !error;
 
   function save() {
-    const result = addTip(given, price);
+    const result = id ? updateTip(id, given, price) : addTip(given, price);
     if (!result.ok) return;
     Keyboard.dismiss();
     router.back();
   }
 
+  if (id && !editing) {
+    return (
+      <View style={SHEET_STYLE}>
+        <ThemedText themeColor="textSecondary">Catatan tidak ditemukan.</ThemedText>
+      </View>
+    );
+  }
+
+  if (!unlocked) {
+    return (
+      <View style={SHEET_STYLE}>
+        <PinPrompt
+          title="Edit Tips"
+          description="Masukkan PIN untuk mengubah catatan ini."
+          onSuccess={() => setUnlocked(true)}
+        />
+      </View>
+    );
+  }
+
   return (
-    <View
-      style={{
-        paddingHorizontal: Spacing.four,
-        paddingTop: Spacing.four,
-        paddingBottom: Spacing.four,
-        gap: Spacing.three,
-      }}>
+    <View style={SHEET_STYLE}>
       <View style={{ gap: Spacing.half }}>
-        <ThemedText style={{ fontSize: 22, lineHeight: 28, fontWeight: 700 }}>Add Tips</ThemedText>
+        <ThemedText style={{ fontSize: 22, lineHeight: 28, fontWeight: 700 }}>
+          {editing ? 'Edit Tips' : 'Add Tips'}
+        </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" selectable>
-          Total tips saat ini {formatRupiah(tips.total)}
+          {editing
+            ? `Dicatat ${formatDateTime(editing.at)}`
+            : `Total tips saat ini ${formatRupiah(tips.total)}`}
         </ThemedText>
       </View>
 
@@ -123,7 +154,9 @@ export default function AddTipsSheet() {
           backgroundColor: theme.tip,
           opacity: !canSave ? 0.4 : pressed ? 0.75 : 1,
         })}>
-        <ThemedText style={{ color: theme.background, fontWeight: 700 }}>Simpan Tips</ThemedText>
+        <ThemedText style={{ color: theme.background, fontWeight: 700 }}>
+          {editing ? 'Simpan Perubahan' : 'Simpan Tips'}
+        </ThemedText>
       </Pressable>
     </View>
   );

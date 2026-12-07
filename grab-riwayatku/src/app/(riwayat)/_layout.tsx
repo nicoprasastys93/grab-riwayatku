@@ -27,6 +27,15 @@ export default function RiwayatLayout() {
         }}
       />
       <Stack.Screen
+        name="delete-entry"
+        options={{
+          presentation: 'formSheet',
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: 'fitToContents',
+          contentStyle: { backgroundColor: theme.background },
+        }}
+      />
+      <Stack.Screen
         name="quick-amounts"
         options={{
           presentation: 'formSheet',

@@ -1,16 +1,18 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Keyboard, Pressable, TextInput, View } from 'react-native';
 
 import { AmountInput } from '@/components/amount-input';
+import { PinPrompt } from '@/components/pin-prompt';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { formatRupiah, formatThousands } from '@/lib/format';
+import { formatDateTime, formatRupiah, formatThousands } from '@/lib/format';
 import {
   addParkingFee,
   subtractParkingFee,
+  updateParkingEntry,
   useParkingLedger,
   type ParkingEntryType,
 } from '@/lib/parking-ledger';
@@ -21,14 +23,26 @@ const TYPE_OPTIONS: { type: ParkingEntryType; label: string }[] = [
   { type: 'subtract', label: '− Kurangi' },
 ];
 
+const SHEET_STYLE = {
+  paddingHorizontal: Spacing.four,
+  paddingTop: Spacing.four,
+  paddingBottom: Spacing.four,
+  gap: Spacing.three,
+} as const;
+
 export default function AddParkingSheet() {
   const theme = useTheme();
   const ledger = useParkingLedger();
   const quickAmounts = useQuickAmounts();
 
-  const [type, setType] = useState<ParkingEntryType>('add');
-  const [digits, setDigits] = useState('');
-  const [note, setNote] = useState('');
+  // Dengan `id`, sheet ini mengedit catatan yang sudah ada (setelah PIN benar).
+  const { id } = useLocalSearchParams<{ id?: string }>();
+  const editing = id ? ledger.history.find((e) => e.id === id) : undefined;
+  const [unlocked, setUnlocked] = useState(!id);
+
+  const [type, setType] = useState<ParkingEntryType>(editing?.type ?? 'add');
+  const [digits, setDigits] = useState(editing ? String(editing.amount) : '');
+  const [note, setNote] = useState(editing?.note ?? '');
   const [error, setError] = useState<string | null>(null);
 
   const amount = digits ? Number(digits) : 0;
@@ -45,7 +59,11 @@ export default function AddParkingSheet() {
   }
 
   function save() {
-    const result = type === 'add' ? addParkingFee(amount, note) : subtractParkingFee(amount, note);
+    const result = id
+      ? updateParkingEntry(id, type, amount, note)
+      : type === 'add'
+        ? addParkingFee(amount, note)
+        : subtractParkingFee(amount, note);
     if (!result.ok) {
       setError(result.error);
       return;
@@ -64,18 +82,36 @@ export default function AddParkingSheet() {
     fontSize: 16,
   } as const;
 
+  if (id && !editing) {
+    return (
+      <View style={SHEET_STYLE}>
+        <ThemedText themeColor="textSecondary">Catatan tidak ditemukan.</ThemedText>
+      </View>
+    );
+  }
+
+  if (!unlocked) {
+    return (
+      <View style={SHEET_STYLE}>
+        <PinPrompt
+          title="Edit Parkir"
+          description="Masukkan PIN untuk mengubah catatan ini."
+          onSuccess={() => setUnlocked(true)}
+        />
+      </View>
+    );
+  }
+
   return (
-    <View
-      style={{
-        paddingHorizontal: Spacing.four,
-        paddingTop: Spacing.four,
-        paddingBottom: Spacing.four,
-        gap: Spacing.three,
-      }}>
+    <View style={SHEET_STYLE}>
       <View style={{ gap: Spacing.half }}>
-        <ThemedText style={{ fontSize: 22, lineHeight: 28, fontWeight: 700 }}>Add Parking</ThemedText>
+        <ThemedText style={{ fontSize: 22, lineHeight: 28, fontWeight: 700 }}>
+          {editing ? 'Edit Parkir' : 'Add Parking'}
+        </ThemedText>
         <ThemedText type="small" themeColor="textSecondary" selectable>
-          Total saat ini {formatRupiah(ledger.balance)}
+          {editing
+            ? `Dicatat ${formatDateTime(editing.at)}`
+            : `Total saat ini ${formatRupiah(ledger.balance)}`}
         </ThemedText>
       </View>
 
@@ -209,7 +245,7 @@ export default function AddParkingSheet() {
           opacity: amount <= 0 ? 0.4 : pressed ? 0.75 : 1,
         })}>
         <ThemedText style={{ color: theme.background, fontWeight: 700 }}>
-          {type === 'add' ? 'Simpan Penambahan' : 'Simpan Pengurangan'}
+          {editing ? 'Simpan Perubahan' : type === 'add' ? 'Simpan Penambahan' : 'Simpan Pengurangan'}
         </ThemedText>
       </Pressable>
     </View>
