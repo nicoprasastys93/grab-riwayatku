@@ -1,0 +1,31 @@
+import { Stack } from 'expo-router';
+
+import { useTheme } from '@/hooks/use-theme';
+
+export default function ParkirLayout() {
+  const theme = useTheme();
+
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Screen name="index" />
+      <Stack.Screen
+        name="add-parking"
+        options={{
+          presentation: 'formSheet',
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: 'fitToContents',
+          contentStyle: { backgroundColor: theme.background },
+        }}
+      />
+      <Stack.Screen
+        name="quick-amounts"
+        options={{
+          presentation: 'formSheet',
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: [0.75, 1],
+          contentStyle: { backgroundColor: theme.background },
+        }}
+      />
+    </Stack>
+  );
+}

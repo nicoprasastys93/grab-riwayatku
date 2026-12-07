@@ -8,6 +8,11 @@ export function formatThousands(value: number) {
     .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
+/** Ambil angka saja dari input, tanpa nol di depan: "Rp 01.200x" -> "1200" */
+export function toDigits(text: string, maxDigits = 12) {
+  return text.replace(/\D/g, '').replace(/^0+/, '').slice(0, maxDigits);
+}
+
 /** 12000 -> "Rp 12.000" */
 export function formatRupiah(value: number) {
   return `Rp ${formatThousands(value)}`;
@@ -15,10 +20,35 @@ export function formatRupiah(value: number) {
 
 const pad = (n: number) => n.toString().padStart(2, '0');
 
+/** Epoch ms -> "Sab, 6 Des 2026" */
+export function formatDate(timestamp: number) {
+  const d = new Date(timestamp);
+  return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+}
+
+/** Epoch ms -> "10.47" */
+export function formatTime(timestamp: number) {
+  const d = new Date(timestamp);
+  return `${pad(d.getHours())}.${pad(d.getMinutes())}`;
+}
+
 /** Epoch ms -> "Sab, 6 Des 2026 · 10.47" */
 export function formatDateTime(timestamp: number) {
+  return `${formatDate(timestamp)} · ${formatTime(timestamp)}`;
+}
+
+/** Kunci hari lokal, mis. "2026-11-06" (bulan 0-based), untuk mengelompokkan per hari. */
+export function dayKey(timestamp: number) {
   const d = new Date(timestamp);
-  return `${DAYS[d.getDay()]}, ${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()} · ${pad(
-    d.getHours()
-  )}.${pad(d.getMinutes())}`;
+  return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+/** "Hari ini" / "Kemarin" / "Sab, 5 Des 2026" */
+export function formatDayLabel(timestamp: number, now = Date.now()) {
+  const key = dayKey(timestamp);
+  if (key === dayKey(now)) return 'Hari ini';
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (key === dayKey(yesterday.getTime())) return 'Kemarin';
+  return formatDate(timestamp);
 }

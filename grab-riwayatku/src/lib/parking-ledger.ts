@@ -1,6 +1,6 @@
-import 'expo-sqlite/localStorage/install';
-
 import { useSyncExternalStore } from 'react';
+
+import { createLocalStore } from '@/lib/local-store';
 
 export type ParkingEntryType = 'add' | 'subtract';
 
@@ -32,39 +32,10 @@ const EMPTY_LEDGER: ParkingLedger = {
   history: [],
 };
 
-const listeners = new Set<() => void>();
-let cache: ParkingLedger | null = null;
-
-function hasStorage() {
-  return typeof localStorage !== 'undefined';
-}
-
-function read(): ParkingLedger {
-  if (cache) return cache;
-  if (!hasStorage()) return EMPTY_LEDGER;
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    cache = raw ? { ...EMPTY_LEDGER, ...(JSON.parse(raw) as Partial<ParkingLedger>) } : EMPTY_LEDGER;
-  } catch {
-    cache = EMPTY_LEDGER;
-  }
-  return cache;
-}
-
-function write(next: ParkingLedger) {
-  cache = next;
-  if (hasStorage()) {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-  }
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener: () => void) {
-  listeners.add(listener);
-  return () => {
-    listeners.delete(listener);
-  };
-}
+const store = createLocalStore<ParkingLedger>(STORAGE_KEY, EMPTY_LEDGER, (raw) => ({
+  ...EMPTY_LEDGER,
+  ...(raw as Partial<ParkingLedger>),
+}));
 
 function createId() {
   return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -77,7 +48,7 @@ function record(type: ParkingEntryType, amount: number, note: string): ParkingRe
     return { ok: false, error: 'Masukkan nominal lebih dari 0.' };
   }
 
-  const current = read();
+  const current = store.get();
   const balanceAfter = type === 'add' ? current.balance + amount : current.balance - amount;
 
   if (balanceAfter < 0) {
@@ -93,7 +64,7 @@ function record(type: ParkingEntryType, amount: number, note: string): ParkingRe
     balanceAfter,
   };
 
-  write({
+  store.set({
     balance: balanceAfter,
     lastAdd: type === 'add' ? entry : current.lastAdd,
     lastSubtract: type === 'subtract' ? entry : current.lastSubtract,
@@ -112,5 +83,5 @@ export function subtractParkingFee(amount: number, note = '') {
 }
 
 export function useParkingLedger() {
-  return useSyncExternalStore(subscribe, read, () => EMPTY_LEDGER);
+  return useSyncExternalStore(store.subscribe, store.get, store.getServerSnapshot);
 }
