@@ -36,6 +36,15 @@ export default function RiwayatLayout() {
         }}
       />
       <Stack.Screen
+        name="change-pin"
+        options={{
+          presentation: 'formSheet',
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: 'fitToContents',
+          contentStyle: { backgroundColor: theme.background },
+        }}
+      />
+      <Stack.Screen
         name="quick-amounts"
         options={{
           presentation: 'formSheet',

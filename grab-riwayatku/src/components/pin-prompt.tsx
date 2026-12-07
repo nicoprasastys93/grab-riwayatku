@@ -9,37 +9,58 @@ import { isCorrectPin, PIN_LENGTH } from '@/lib/pin';
 const BOX_WIDTH = 52;
 const BOX_HEIGHT = 60;
 
-/** Meminta PIN; `onSuccess` dipanggil begitu digit terakhir yang benar diketik. */
-export function PinPrompt({
-  title,
-  description,
-  children,
-  onSuccess,
-}: {
+type PinEntryProps = {
   title: string;
   description: string;
   /** Konten tambahan di atas kotak PIN, mis. ringkasan catatan yang akan dihapus. */
   children?: ReactNode;
-  onSuccess: () => void;
-}) {
+  /** Pesan merah di bawah kotak sebelum ada yang diketik, mis. "PIN tidak sama". */
+  notice?: string;
+};
+
+/** Meminta PIN saat ini; `onSuccess` dipanggil begitu digit terakhir yang benar diketik. */
+export function PinPrompt({ onSuccess, ...props }: PinEntryProps & { onSuccess: () => void }) {
+  return (
+    <PinEntry
+      {...props}
+      onComplete={(pin) => {
+        if (!isCorrectPin(pin)) return 'PIN salah, coba lagi.';
+        onSuccess();
+      }}
+    />
+  );
+}
+
+/**
+ * Kotak isian PIN. `onComplete` dipanggil saat semua digit terisi; kembalikan pesan untuk
+ * menolak (isian dikosongkan dan pesannya tampil), atau tidak mengembalikan apa pun untuk menerima.
+ */
+export function PinEntry({
+  title,
+  description,
+  children,
+  notice,
+  onComplete,
+}: PinEntryProps & { onComplete: (pin: string) => string | void }) {
   const theme = useTheme();
   const inputRef = useRef<TextInputInstance>(null);
   const [pin, setPin] = useState('');
-  const [wrong, setWrong] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const message = error ?? (pin ? null : notice);
 
   function handleChange(text: string) {
     const digits = text.replace(/\D/g, '').slice(0, PIN_LENGTH);
-    setWrong(false);
+    setError(null);
     if (digits.length < PIN_LENGTH) {
       setPin(digits);
       return;
     }
-    if (isCorrectPin(digits)) {
-      setPin(digits);
-      onSuccess();
-    } else {
+    const rejection = onComplete(digits);
+    if (rejection) {
       setPin('');
-      setWrong(true);
+      setError(rejection);
+    } else {
+      setPin(digits);
     }
   }
 
@@ -73,7 +94,7 @@ export function PinPrompt({
                   borderRadius: Spacing.three - Spacing.one,
                   borderCurve: 'continuous',
                   borderWidth: 1.5,
-                  borderColor: wrong
+                  borderColor: error
                     ? theme.negative
                     : active
                       ? theme.textSecondary
@@ -113,9 +134,9 @@ export function PinPrompt({
         />
       </Pressable>
 
-      {wrong ? (
+      {message ? (
         <ThemedText type="small" themeColor="negative" style={{ textAlign: 'center' }}>
-          PIN salah, coba lagi.
+          {message}
         </ThemedText>
       ) : null}
     </View>

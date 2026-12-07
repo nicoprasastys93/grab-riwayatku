@@ -185,6 +185,14 @@ export default function RiwayatScreen() {
               onSelect={selectPeriod}
               from={stripFrom}
               today={today}
+              accessory={
+                <IconButton
+                  icon={{ ios: 'lock', android: 'lock', web: 'lock' }}
+                  color={theme.textSecondary}
+                  accessibilityLabel="Ganti PIN"
+                  onPress={() => router.push('/change-pin')}
+                />
+              }
             />
 
             <View style={{ flexDirection: 'row', gap: Spacing.two }}>

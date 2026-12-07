@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useState, type ReactNode } from 'react';
 import { FlatList, Pressable, View, type ListViewToken } from 'react-native';
 
 import { ThemedText } from '@/components/themed-text';
@@ -31,10 +31,20 @@ type DateStripProps = {
   from: number;
   /** Tengah malam hari ini; strip berakhir di periode yang memuat hari ini. */
   today: number;
+  /** Tombol kecil di ujung kanan baris atas, setelah nama bulan. */
+  accessory?: ReactNode;
 };
 
 /** Pilihan Harian/Mingguan, nama bulan, dan deretan tanggal yang bisa digeser dan ditekan. */
-export function DateStrip({ mode, onModeChange, selected, onSelect, from, today }: DateStripProps) {
+export function DateStrip({
+  mode,
+  onModeChange,
+  selected,
+  onSelect,
+  from,
+  today,
+  accessory,
+}: DateStripProps) {
   const theme = useTheme();
   const [width, setWidth] = useState(0);
   const [monthDate, setMonthDate] = useState(selected.start);
@@ -73,7 +83,7 @@ export function DateStrip({ mode, onModeChange, selected, onSelect, from, today 
                 accessibilityState={{ selected: active }}
                 onPress={() => onModeChange(option.mode)}
                 style={({ pressed }) => ({
-                  paddingHorizontal: Spacing.three,
+                  paddingHorizontal: Spacing.two + Spacing.one,
                   paddingVertical: Spacing.two,
                   borderRadius: 999,
                   backgroundColor: active ? theme.backgroundElement : 'transparent',
@@ -84,7 +94,7 @@ export function DateStrip({ mode, onModeChange, selected, onSelect, from, today 
                   style={{
                     color: active ? theme.positive : theme.textSecondary,
                     fontWeight: 600,
-                    letterSpacing: 0.5,
+                    letterSpacing: 0.3,
                     textTransform: 'uppercase',
                   }}>
                   {option.label}
@@ -95,9 +105,13 @@ export function DateStrip({ mode, onModeChange, selected, onSelect, from, today 
         </View>
         <ThemedText
           numberOfLines={1}
-          style={{ flex: 1, textAlign: 'right', fontSize: 20, lineHeight: 26, fontWeight: 700 }}>
+          adjustsFontSizeToFit
+          minimumFontScale={0.75}
+          style={{ flex: 1, textAlign: 'right', fontSize: 18, lineHeight: 24, fontWeight: 700 }}>
           {formatMonthLabel(monthDate, today)}
         </ThemedText>
+        {/* Margin negatif agar ikon sejajar dengan tepi konten, bukan tepi area sentuhnya. */}
+        {accessory ? <View style={{ marginRight: -Spacing.two }}>{accessory}</View> : null}
       </View>
 
       <View

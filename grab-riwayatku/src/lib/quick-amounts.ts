@@ -4,7 +4,7 @@ import { formatRupiah } from '@/lib/format';
 import { createLocalStore } from '@/lib/local-store';
 
 /** Nominal cepat bawaan, dipakai sebelum pengguna mengubah daftarnya. */
-export const DEFAULT_QUICK_AMOUNTS = [2000, 3000, 5000, 10000];
+export const DEFAULT_QUICK_AMOUNTS = [1000, 2000, 3000, 5000, 10000];
 export const MAX_QUICK_AMOUNTS = 12;
 
 /** Hanya angka positif, tanpa duplikat, urut dari kecil ke besar. */
