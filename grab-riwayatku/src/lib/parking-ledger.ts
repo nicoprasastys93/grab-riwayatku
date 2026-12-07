@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 
+import { createId } from '@/lib/id';
 import { createLocalStore } from '@/lib/local-store';
 
 export type ParkingEntryType = 'add' | 'subtract';
@@ -36,10 +37,6 @@ const store = createLocalStore<ParkingLedger>(STORAGE_KEY, EMPTY_LEDGER, (raw) =
   ...EMPTY_LEDGER,
   ...(raw as Partial<ParkingLedger>),
 }));
-
-function createId() {
-  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-}
 
 export type ParkingResult = { ok: true; entry: ParkingEntry } | { ok: false; error: string };
 

@@ -6,22 +6,53 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { dayKey, formatDateTime, formatDayLabel, formatRupiah, formatTime } from '@/lib/format';
+import {
+  dayKey,
+  formatDateTime,
+  formatDayLabel,
+  formatRupiah,
+  formatSignedRupiah,
+  formatTime,
+} from '@/lib/format';
 import { useParkingLedger, type ParkingEntry, type ParkingEntryType } from '@/lib/parking-ledger';
+import { useTipsLedger, type TipEntry, type TipsLedger } from '@/lib/tips-ledger';
 
-type HistorySection = { key: string; title: string; data: ParkingEntry[] };
+type HistoryItem =
+  | { kind: 'parking'; key: string; at: number; entry: ParkingEntry }
+  | { kind: 'tip'; key: string; at: number; entry: TipEntry };
+
+type HistorySection = { key: string; title: string; data: HistoryItem[] };
+
+/** Gabungkan riwayat parkir dan tips (keduanya urut terbaru dulu) menjadi satu daftar urut waktu. */
+function mergeHistory(parking: ParkingEntry[], tips: TipEntry[]): HistoryItem[] {
+  const items: HistoryItem[] = [];
+  let p = 0;
+  let t = 0;
+  while (p < parking.length || t < tips.length) {
+    const nextParking = parking[p];
+    const nextTip = tips[t];
+    if (nextParking && (!nextTip || nextParking.at >= nextTip.at)) {
+      items.push({ kind: 'parking', key: `p-${nextParking.id}`, at: nextParking.at, entry: nextParking });
+      p++;
+    } else {
+      items.push({ kind: 'tip', key: `t-${nextTip.id}`, at: nextTip.at, entry: nextTip });
+      t++;
+    }
+  }
+  return items;
+}
 
 /** Riwayat sudah urut terbaru dulu, jadi cukup gabungkan entri berurutan yang harinya sama. */
-function groupByDay(history: ParkingEntry[]): HistorySection[] {
+function groupByDay(history: HistoryItem[]): HistorySection[] {
   const now = Date.now();
   const sections: HistorySection[] = [];
-  for (const entry of history) {
-    const key = dayKey(entry.at);
+  for (const item of history) {
+    const key = dayKey(item.at);
     const last = sections[sections.length - 1];
     if (last?.key === key) {
-      last.data.push(entry);
+      last.data.push(item);
     } else {
-      sections.push({ key, title: formatDayLabel(entry.at, now), data: [entry] });
+      sections.push({ key, title: formatDayLabel(item.at, now), data: [item] });
     }
   }
   return sections;
@@ -31,7 +62,9 @@ export default function ParkingScreen() {
   const theme = useTheme();
   const safeAreaInsets = useSafeAreaInsets();
   const ledger = useParkingLedger();
-  const sections = groupByDay(ledger.history);
+  const tips = useTipsLedger();
+  const history = mergeHistory(ledger.history, tips.history);
+  const sections = groupByDay(history);
 
   // Di iOS, safe area bawah dari NativeTabs sudah mencakup tinggi tab bar (iPhone) dan
   // tab bar iPad ada di atas, jadi ruang tambahan untuk tab bar hanya diperlukan di Android.
@@ -55,7 +88,7 @@ export default function ParkingScreen() {
       <SectionList
         style={{ flex: 1 }}
         sections={sections}
-        keyExtractor={(entry) => entry.id}
+        keyExtractor={(item) => item.key}
         stickySectionHeadersEnabled={false}
         contentInset={{
           top: safeAreaInsets.top,
@@ -77,7 +110,7 @@ export default function ParkingScreen() {
             <View style={{ gap: Spacing.one }}>
               <ThemedText type="subtitle">Biaya Parkir</ThemedText>
               <ThemedText themeColor="textSecondary">
-                Catat penambahan dan pengurangan biaya parkir.
+                Catat biaya parkir dan tips dari penumpang.
               </ThemedText>
             </View>
 
@@ -113,15 +146,16 @@ export default function ParkingScreen() {
                 type="subtract"
                 entry={ledger.lastSubtract}
               />
+              <TipsCard tips={tips} />
             </View>
 
             <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two }}>
               <ThemedText type="smallBold" style={{ fontSize: 18, lineHeight: 24 }}>
                 Riwayat
               </ThemedText>
-              {ledger.history.length > 0 ? (
+              {history.length > 0 ? (
                 <ThemedText type="small" themeColor="textSecondary">
-                  {ledger.history.length} catatan
+                  {history.length} catatan
                 </ThemedText>
               ) : null}
             </View>
@@ -137,14 +171,14 @@ export default function ParkingScreen() {
         )}
         renderItem={({ item, index, section }) => (
           <HistoryRow
-            entry={item}
+            item={item}
             isFirst={index === 0}
             isLast={index === section.data.length - 1}
           />
         )}
         ListEmptyComponent={
           <ThemedText type="small" themeColor="textSecondary" style={{ paddingTop: Spacing.two }}>
-            Belum ada catatan. Tekan Add Parking untuk mulai mencatat.
+            Belum ada catatan. Tekan Add Parking atau Add Tips untuk mulai mencatat.
           </ThemedText>
         }
       />
@@ -159,25 +193,99 @@ export default function ParkingScreen() {
           paddingHorizontal: Spacing.four,
           paddingBottom: footerPaddingBottom,
         }}>
-        <Pressable
-          accessibilityRole="button"
-          onPress={() => router.push('/add-parking')}
-          style={({ pressed }) => ({
+        <View
+          style={{
+            flexDirection: 'row',
+            gap: Spacing.two,
             width: '100%',
             maxWidth: MaxContentWidth - Spacing.four * 2,
             alignSelf: 'center',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: 52,
-            borderRadius: Spacing.three - Spacing.one,
-            borderCurve: 'continuous',
-            backgroundColor: theme.positive,
-            opacity: pressed ? 0.75 : 1,
-          })}>
-          <ThemedText style={{ color: theme.background, fontWeight: 700 }}>+ Add Parking</ThemedText>
-        </Pressable>
+          }}>
+          <FooterButton
+            label="+ Add Parking"
+            color={theme.positive}
+            onPress={() => router.push('/add-parking')}
+          />
+          <FooterButton
+            label="+ Add Tips"
+            color={theme.tip}
+            onPress={() => router.push('/add-tips')}
+          />
+        </View>
       </View>
     </View>
+  );
+}
+
+function FooterButton({
+  label,
+  color,
+  onPress,
+}: {
+  label: string;
+  color: string;
+  onPress: () => void;
+}) {
+  const theme = useTheme();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => ({
+        flex: 1,
+        alignItems: 'center',
+        justifyContent: 'center',
+        minHeight: 52,
+        paddingHorizontal: Spacing.two,
+        borderRadius: Spacing.three - Spacing.one,
+        borderCurve: 'continuous',
+        backgroundColor: color,
+        opacity: pressed ? 0.75 : 1,
+      })}>
+      <ThemedText numberOfLines={1} style={{ color: theme.background, fontWeight: 700 }}>
+        {label}
+      </ThemedText>
+    </Pressable>
+  );
+}
+
+function TipsCard({ tips }: { tips: TipsLedger }) {
+  const theme = useTheme();
+  const last = tips.lastTip;
+  const totalColor = tips.total < 0 ? theme.negative : theme.tip;
+
+  return (
+    <ThemedView
+      type="backgroundElement"
+      style={{
+        padding: Spacing.three,
+        borderRadius: Spacing.three,
+        borderCurve: 'continuous',
+        gap: Spacing.half,
+      }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
+        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.tip }} />
+        <ThemedText type="smallBold" style={{ flex: 1 }}>
+          Total tips
+        </ThemedText>
+        <ThemedText
+          selectable
+          type="smallBold"
+          style={{ color: totalColor, fontVariant: ['tabular-nums'] }}>
+          {formatRupiah(tips.total)}
+        </ThemedText>
+      </View>
+      {last ? (
+        <ThemedText selectable type="small" themeColor="textSecondary">
+          Terakhir {formatSignedRupiah(last.amount)} · {formatDateTime(last.at)}
+        </ThemedText>
+      ) : (
+        <ThemedText type="small" themeColor="textSecondary">
+          Belum ada
+        </ThemedText>
+      )}
+    </ThemedView>
   );
 }
 
@@ -239,17 +347,33 @@ function LastUpdateCard({
 }
 
 function HistoryRow({
-  entry,
+  item,
   isFirst,
   isLast,
 }: {
-  entry: ParkingEntry;
+  item: HistoryItem;
   isFirst: boolean;
   isLast: boolean;
 }) {
   const theme = useTheme();
-  const isAdd = entry.type === 'add';
   const radius = Spacing.three;
+
+  let title: string;
+  let amountText: string;
+  let amountColor: string;
+  let detail: string;
+  if (item.kind === 'tip') {
+    title = 'Tips';
+    amountText = formatSignedRupiah(item.entry.amount);
+    amountColor = item.entry.amount < 0 ? theme.negative : theme.tip;
+    detail = `${formatRupiah(item.entry.given)} − ${formatRupiah(item.entry.price)}`;
+  } else {
+    const isAdd = item.entry.type === 'add';
+    title = item.entry.note || (isAdd ? 'Penambahan' : 'Pengurangan');
+    amountText = `${isAdd ? '+' : '−'}${formatRupiah(item.entry.amount)}`;
+    amountColor = isAdd ? theme.positive : theme.negative;
+    detail = `Total ${formatRupiah(item.entry.balanceAfter)}`;
+  }
 
   return (
     <View
@@ -270,28 +394,27 @@ function HistoryRow({
       }}>
       <View style={{ flex: 1, gap: Spacing.half }}>
         <ThemedText type="small" numberOfLines={1} selectable>
-          {entry.note || (isAdd ? 'Penambahan' : 'Pengurangan')}
+          {title}
         </ThemedText>
         <ThemedText
           type="small"
           themeColor="textSecondary"
           style={{ fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] }}>
-          {formatTime(entry.at)}
+          {formatTime(item.at)}
         </ThemedText>
       </View>
       <View style={{ alignItems: 'flex-end', gap: Spacing.half }}>
         <ThemedText
           selectable
           type="smallBold"
-          style={{ color: isAdd ? theme.positive : theme.negative, fontVariant: ['tabular-nums'] }}>
-          {isAdd ? '+' : '−'}
-          {formatRupiah(entry.amount)}
+          style={{ color: amountColor, fontVariant: ['tabular-nums'] }}>
+          {amountText}
         </ThemedText>
         <ThemedText
           type="small"
           themeColor="textSecondary"
           style={{ fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] }}>
-          Total {formatRupiah(entry.balanceAfter)}
+          {detail}
         </ThemedText>
       </View>
     </View>

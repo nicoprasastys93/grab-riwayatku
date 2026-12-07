@@ -13,9 +13,14 @@ export function toDigits(text: string, maxDigits = 12) {
   return text.replace(/\D/g, '').replace(/^0+/, '').slice(0, maxDigits);
 }
 
-/** 12000 -> "Rp 12.000" */
+/** 12000 -> "Rp 12.000", -12000 -> "−Rp 12.000" */
 export function formatRupiah(value: number) {
-  return `Rp ${formatThousands(value)}`;
+  return value < 0 ? `−Rp ${formatThousands(-value)}` : `Rp ${formatThousands(value)}`;
+}
+
+/** 12000 -> "+Rp 12.000", -12000 -> "−Rp 12.000" */
+export function formatSignedRupiah(value: number) {
+  return value < 0 ? formatRupiah(value) : `+${formatRupiah(value)}`;
 }
 
 const pad = (n: number) => n.toString().padStart(2, '0');

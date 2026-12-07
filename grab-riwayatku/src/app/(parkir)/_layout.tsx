@@ -18,6 +18,15 @@ export default function ParkirLayout() {
         }}
       />
       <Stack.Screen
+        name="add-tips"
+        options={{
+          presentation: 'formSheet',
+          sheetGrabberVisible: true,
+          sheetAllowedDetents: 'fitToContents',
+          contentStyle: { backgroundColor: theme.background },
+        }}
+      />
+      <Stack.Screen
         name="quick-amounts"
         options={{
           presentation: 'formSheet',

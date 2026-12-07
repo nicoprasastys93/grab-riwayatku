@@ -16,6 +16,7 @@ export const Colors = {
     textSecondary: '#60646C',
     positive: '#18794E',
     negative: '#CE2C31',
+    tip: '#0D74CE',
   },
   dark: {
     text: '#ffffff',
@@ -25,6 +26,7 @@ export const Colors = {
     textSecondary: '#B0B4BA',
     positive: '#3DD68C',
     negative: '#FF6369',
+    tip: '#70B8FF',
   },
 } as const;
 
