@@ -48,16 +48,6 @@ export default function AddTipsSheet() {
       </View>
 
       <View style={{ gap: Spacing.two }}>
-        <ThemedText type="smallBold">Harga sebenarnya</ThemedText>
-        <AmountInput
-          digits={priceDigits}
-          onChangeDigits={setPriceDigits}
-          invalid={!!error}
-          accessibilityLabel="Harga sebenarnya"
-        />
-      </View>
-
-      <View style={{ gap: Spacing.two }}>
         <ThemedText type="smallBold">Uang yang dikasih</ThemedText>
         <AmountInput
           digits={givenDigits}
@@ -67,20 +57,40 @@ export default function AddTipsSheet() {
         />
       </View>
 
-      {/* Hasil hitung tips */}
+      <View style={{ gap: Spacing.two }}>
+        <ThemedText type="smallBold">Harga sebenarnya</ThemedText>
+        <AmountInput
+          digits={priceDigits}
+          onChangeDigits={setPriceDigits}
+          invalid={!!error}
+          accessibilityLabel="Harga sebenarnya"
+        />
+      </View>
+
+      {/* Hasil hitung tips = uang yang dikasih − harga sebenarnya */}
       <ThemedView
         type="backgroundElement"
         style={{
           flexDirection: 'row',
           alignItems: 'center',
+          gap: Spacing.two,
           paddingHorizontal: Spacing.three,
           paddingVertical: Spacing.two + Spacing.one,
           borderRadius: Spacing.three - Spacing.one,
           borderCurve: 'continuous',
         }}>
-        <ThemedText type="smallBold" style={{ flex: 1 }}>
-          Tips
-        </ThemedText>
+        <View style={{ flex: 1, gap: Spacing.half }}>
+          <ThemedText type="smallBold">Tips</ThemedText>
+          <ThemedText
+            type="small"
+            themeColor="textSecondary"
+            numberOfLines={1}
+            style={{ fontSize: 12, lineHeight: 16, fontVariant: ['tabular-nums'] }}>
+            {bothFilled
+              ? `${formatRupiah(given)} − ${formatRupiah(price)}`
+              : 'Uang yang dikasih − Harga sebenarnya'}
+          </ThemedText>
+        </View>
         <ThemedText
           selectable
           style={{
