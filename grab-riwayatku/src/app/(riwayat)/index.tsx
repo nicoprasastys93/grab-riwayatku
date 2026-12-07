@@ -10,14 +10,12 @@ import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   dayKey,
-  formatDate,
-  formatDateTime,
   formatDayLabel,
   formatRupiah,
   formatSignedRupiah,
   formatTime,
 } from '@/lib/format';
-import { useParkingLedger, type ParkingEntry, type ParkingEntryType } from '@/lib/parking-ledger';
+import { useParkingLedger, type ParkingEntry } from '@/lib/parking-ledger';
 import { addDays, periodOf, startOfDay, type Period, type PeriodMode } from '@/lib/period';
 import { useTipsLedger, type TipEntry } from '@/lib/tips-ledger';
 
@@ -30,20 +28,34 @@ type HistoryItem =
 
 type HistorySection = { key: string; title: string; data: HistoryItem[] };
 
-/** Gabungkan riwayat parkir dan tips (keduanya urut terbaru dulu) menjadi satu daftar urut waktu. */
-function mergeHistory(parking: ParkingEntry[], tips: TipEntry[]): HistoryItem[] {
+type HistoryTab = 'all' | HistoryItem['kind'];
+
+const HISTORY_TABS: { tab: HistoryTab; label: string; subject: string; addLabel: string }[] = [
+  { tab: 'all', label: 'Semua', subject: 'catatan', addLabel: 'Add Parking atau Add Tips' },
+  { tab: 'parking', label: 'Parkir', subject: 'catatan parkir', addLabel: 'Add Parking' },
+  { tab: 'tip', label: 'Tips', subject: 'catatan tips', addLabel: 'Add Tips' },
+];
+
+/** Entri parkir dan/atau tips (masing-masing urut terbaru dulu) sebagai satu daftar urut waktu. */
+function toHistoryItems(tab: HistoryTab, parking: ParkingEntry[], tips: TipEntry[]): HistoryItem[] {
+  const parkingItems: HistoryItem[] =
+    tab === 'tip'
+      ? []
+      : parking.map((entry) => ({ kind: 'parking', key: `p-${entry.id}`, at: entry.at, entry }));
+  const tipItems: HistoryItem[] =
+    tab === 'parking'
+      ? []
+      : tips.map((entry) => ({ kind: 'tip', key: `t-${entry.id}`, at: entry.at, entry }));
+
+  // Gabungkan dua daftar yang sudah urut.
   const items: HistoryItem[] = [];
   let p = 0;
   let t = 0;
-  while (p < parking.length || t < tips.length) {
-    const nextParking = parking[p];
-    const nextTip = tips[t];
-    if (nextParking && (!nextTip || nextParking.at >= nextTip.at)) {
-      items.push({ kind: 'parking', key: `p-${nextParking.id}`, at: nextParking.at, entry: nextParking });
-      p++;
+  while (p < parkingItems.length || t < tipItems.length) {
+    if (t >= tipItems.length || (p < parkingItems.length && parkingItems[p].at >= tipItems[t].at)) {
+      items.push(parkingItems[p++]);
     } else {
-      items.push({ kind: 'tip', key: `t-${nextTip.id}`, at: nextTip.at, entry: nextTip });
-      t++;
+      items.push(tipItems[t++]);
     }
   }
   return items;
@@ -87,6 +99,7 @@ export default function RiwayatScreen() {
   const [mode, setMode] = useState<PeriodMode>('day');
   // Hari acuan yang dipilih; null berarti ikut hari ini (juga setelah lewat tengah malam).
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
+  const [historyTab, setHistoryTab] = useState<HistoryTab>('all');
 
   // Perbarui "hari ini" saat app dibuka lagi, mis. keesokan harinya.
   useEffect(() => {
@@ -98,16 +111,20 @@ export default function RiwayatScreen() {
 
   const period = periodOf(mode, selectedDay ?? today);
   const isCurrentPeriod = period.end > today;
+  // Catatan baru selalu tercatat sekarang, jadi hanya boleh ditambah saat yang dipilih hari ini.
+  const canAdd = mode === 'day' && isCurrentPeriod;
 
   function selectPeriod(next: Period) {
     // Di mode mingguan, minggu lampau diwakili hari terakhirnya agar Harian membuka hari itu.
     setSelectedDay(next.end > today ? null : addDays(next.end, -1));
   }
 
-  function openAddSheet(href: '/add-parking' | '/add-tips') {
-    // Catatan baru selalu tercatat hari ini, jadi tampilkan periode yang memuat hari ini.
-    setSelectedDay(null);
-    router.push(href);
+  function openAddSheet(kind: HistoryItem['kind']) {
+    if (!canAdd) return;
+    // Bila tab yang terbuka khusus jenis lain, pindah ke tab jenis catatan ini
+    // supaya entri barunya terlihat.
+    setHistoryTab((current) => (current === 'all' ? 'all' : kind));
+    router.push(kind === 'parking' ? '/add-parking' : '/add-tips');
   }
 
   const stripFrom = Math.min(
@@ -121,14 +138,13 @@ export default function RiwayatScreen() {
   const tipsInPeriod = tips.history.filter((e) => inPeriod(e.at));
 
   const parkingBalance = parkingBalanceBefore(ledger.history, period.end);
-  const lastAdd = parkingInPeriod.find((e) => e.type === 'add') ?? null;
-  const lastSubtract = parkingInPeriod.find((e) => e.type === 'subtract') ?? null;
   const tipsTotal = tipsInPeriod.reduce((sum, e) => sum + e.amount, 0);
-  const lastTip = tipsInPeriod[0] ?? null;
 
-  const history = mergeHistory(parkingInPeriod, tipsInPeriod);
-  const sections = groupByDay(history);
-  const hasAnyEntry = ledger.history.length > 0 || tips.history.length > 0;
+  const sections = groupByDay(toHistoryItems(historyTab, parkingInPeriod, tipsInPeriod));
+  const activeTab = HISTORY_TABS.find((t) => t.tab === historyTab) ?? HISTORY_TABS[0];
+  const hasAnyEntryOfTab =
+    (historyTab !== 'tip' && ledger.history.length > 0) ||
+    (historyTab !== 'parking' && tips.history.length > 0);
 
   // Di iOS, safe area bawah dari NativeTabs sudah mencakup tinggi tab bar (iPhone) dan
   // tab bar iPad ada di atas, jadi ruang tambahan untuk tab bar hanya diperlukan di Android.
@@ -182,49 +198,28 @@ export default function RiwayatScreen() {
               today={today}
             />
 
-            <ThemedView
-              type="backgroundElement"
-              style={{
-                padding: Spacing.four,
-                borderRadius: Spacing.four,
-                borderCurve: 'continuous',
-                gap: Spacing.one,
-              }}>
-              <ThemedText type="small" themeColor="textSecondary">
-                {isCurrentPeriod
-                  ? 'Total biaya parkir'
-                  : `Total biaya parkir s.d. ${formatDate(addDays(period.end, -1))}`}
-              </ThemedText>
-              <ThemedText
-                selectable
-                numberOfLines={1}
-                adjustsFontSizeToFit
-                style={{
-                  fontSize: 40,
-                  lineHeight: 48,
-                  fontWeight: 700,
-                  fontVariant: ['tabular-nums'],
-                }}>
-                {formatRupiah(parkingBalance)}
-              </ThemedText>
-            </ThemedView>
-
-            <View style={{ gap: Spacing.two }}>
-              <LastUpdateCard title="Terakhir ditambah" type="add" entry={lastAdd} />
-              <LastUpdateCard title="Terakhir dikurangi" type="subtract" entry={lastSubtract} />
-              <TipsCard total={tipsTotal} last={lastTip} />
+            <View style={{ flexDirection: 'row', gap: Spacing.two }}>
+              <TotalTile
+                label="Total biaya parkir"
+                amount={parkingBalance}
+                color={theme.text}
+              />
+              <TotalTile
+                label="Total tips"
+                amount={tipsTotal}
+                color={tipsTotal < 0 ? theme.negative : theme.tip}
+              />
             </View>
 
-            <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two }}>
-              <ThemedText type="smallBold" style={{ fontSize: 18, lineHeight: 24 }}>
-                Catatan
-              </ThemedText>
-              {history.length > 0 ? (
-                <ThemedText type="small" themeColor="textSecondary">
-                  {history.length} entri
-                </ThemedText>
-              ) : null}
-            </View>
+            <HistoryTabs
+              value={historyTab}
+              onChange={setHistoryTab}
+              counts={{
+                all: parkingInPeriod.length + tipsInPeriod.length,
+                parking: parkingInPeriod.length,
+                tip: tipsInPeriod.length,
+              }}
+            />
           </View>
         }
         renderSectionHeader={({ section }) => (
@@ -244,11 +239,9 @@ export default function RiwayatScreen() {
         )}
         ListEmptyComponent={
           <ThemedText type="small" themeColor="textSecondary" style={{ paddingTop: Spacing.two }}>
-            {!hasAnyEntry
-              ? 'Belum ada catatan. Tekan Add Parking atau Add Tips untuk mulai mencatat.'
-              : mode === 'day'
-                ? 'Tidak ada catatan di tanggal ini.'
-                : 'Tidak ada catatan di minggu ini.'}
+            {hasAnyEntryOfTab
+              ? `Tidak ada ${activeTab.subject} di ${mode === 'day' ? 'tanggal' : 'minggu'} ini.`
+              : `Belum ada ${activeTab.subject}. Tekan ${activeTab.addLabel} untuk mulai mencatat.`}
           </ThemedText>
         }
       />
@@ -262,7 +255,33 @@ export default function RiwayatScreen() {
           paddingTop: Spacing.three,
           paddingHorizontal: Spacing.four,
           paddingBottom: footerPaddingBottom,
+          gap: Spacing.two,
         }}>
+        {canAdd ? null : (
+          <View
+            style={{
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: Spacing.two,
+            }}>
+            <ThemedText type="small" themeColor="textSecondary">
+              Catatan hanya bisa ditambah di hari ini.
+            </ThemedText>
+            <Pressable
+              accessibilityRole="button"
+              hitSlop={Spacing.two}
+              onPress={() => {
+                setMode('day');
+                setSelectedDay(null);
+              }}
+              style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}>
+              <ThemedText type="smallBold" style={{ color: theme.positive }}>
+                Ke hari ini
+              </ThemedText>
+            </Pressable>
+          </View>
+        )}
         <View
           style={{
             flexDirection: 'row',
@@ -274,12 +293,14 @@ export default function RiwayatScreen() {
           <FooterButton
             label="+ Add Parking"
             color={theme.positive}
-            onPress={() => openAddSheet('/add-parking')}
+            disabled={!canAdd}
+            onPress={() => openAddSheet('parking')}
           />
           <FooterButton
             label="+ Add Tips"
             color={theme.tip}
-            onPress={() => openAddSheet('/add-tips')}
+            disabled={!canAdd}
+            onPress={() => openAddSheet('tip')}
           />
         </View>
       </View>
@@ -290,10 +311,12 @@ export default function RiwayatScreen() {
 function FooterButton({
   label,
   color,
+  disabled,
   onPress,
 }: {
   label: string;
   color: string;
+  disabled: boolean;
   onPress: () => void;
 }) {
   const theme = useTheme();
@@ -301,6 +324,8 @@ function FooterButton({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       onPress={onPress}
       style={({ pressed }) => ({
         flex: 1,
@@ -311,7 +336,7 @@ function FooterButton({
         borderRadius: Spacing.three - Spacing.one,
         borderCurve: 'continuous',
         backgroundColor: color,
-        opacity: pressed ? 0.75 : 1,
+        opacity: disabled ? 0.35 : pressed ? 0.75 : 1,
       })}>
       <ThemedText numberOfLines={1} style={{ color: theme.background, fontWeight: 700 }}>
         {label}
@@ -320,97 +345,90 @@ function FooterButton({
   );
 }
 
-function TipsCard({ total, last }: { total: number; last: TipEntry | null }) {
+function HistoryTabs({
+  value,
+  onChange,
+  counts,
+}: {
+  value: HistoryTab;
+  onChange: (tab: HistoryTab) => void;
+  counts: Record<HistoryTab, number>;
+}) {
   const theme = useTheme();
-  const totalColor = total < 0 ? theme.negative : theme.tip;
 
   return (
-    <ThemedView
-      type="backgroundElement"
+    <View
+      accessibilityRole="tablist"
       style={{
-        padding: Spacing.three,
-        borderRadius: Spacing.three,
+        flexDirection: 'row',
+        backgroundColor: theme.backgroundElement,
+        borderRadius: Spacing.three - Spacing.one,
         borderCurve: 'continuous',
-        gap: Spacing.half,
+        padding: Spacing.half,
       }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: theme.tip }} />
-        <ThemedText type="smallBold" style={{ flex: 1 }}>
-          Total tips
-        </ThemedText>
-        <ThemedText
-          selectable
-          type="smallBold"
-          style={{ color: totalColor, fontVariant: ['tabular-nums'] }}>
-          {formatRupiah(total)}
-        </ThemedText>
-      </View>
-      {last ? (
-        <ThemedText selectable type="small" themeColor="textSecondary">
-          Terakhir {formatSignedRupiah(last.amount)} · {formatDateTime(last.at)}
-        </ThemedText>
-      ) : (
-        <ThemedText type="small" themeColor="textSecondary">
-          Belum ada
-        </ThemedText>
-      )}
-    </ThemedView>
+      {HISTORY_TABS.map((option) => {
+        const selected = option.tab === value;
+        const accent = { all: theme.text, parking: theme.positive, tip: theme.tip }[option.tab];
+        const count = counts[option.tab];
+        return (
+          <Pressable
+            key={option.tab}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            accessibilityLabel={`${option.label}, ${count} entri`}
+            onPress={() => onChange(option.tab)}
+            style={({ pressed }) => ({
+              flex: 1,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: Spacing.one + Spacing.half,
+              paddingVertical: Spacing.two,
+              borderRadius: Spacing.two + Spacing.one,
+              borderCurve: 'continuous',
+              backgroundColor: selected ? theme.background : 'transparent',
+              boxShadow: selected ? '0 1px 2px rgba(0, 0, 0, 0.08)' : undefined,
+              opacity: pressed ? 0.7 : 1,
+            })}>
+            <ThemedText type="smallBold" style={{ color: selected ? accent : theme.textSecondary }}>
+              {option.label}
+            </ThemedText>
+            {count > 0 ? (
+              <ThemedText
+                type="small"
+                themeColor="textSecondary"
+                style={{ fontVariant: ['tabular-nums'] }}>
+                {count}
+              </ThemedText>
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
   );
 }
 
-function LastUpdateCard({
-  title,
-  type,
-  entry,
-}: {
-  title: string;
-  type: ParkingEntryType;
-  entry: ParkingEntry | null;
-}) {
-  const theme = useTheme();
-  const accent = type === 'add' ? theme.positive : theme.negative;
-  const sign = type === 'add' ? '+' : '−';
-
+function TotalTile({ label, amount, color }: { label: string; amount: number; color: string }) {
   return (
     <ThemedView
       type="backgroundElement"
       style={{
+        flex: 1,
         padding: Spacing.three,
         borderRadius: Spacing.three,
         borderCurve: 'continuous',
-        gap: Spacing.half,
+        gap: Spacing.one,
       }}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.two }}>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: accent }} />
-        <ThemedText type="smallBold" style={{ flex: 1 }}>
-          {title}
-        </ThemedText>
-        {entry ? (
-          <ThemedText
-            selectable
-            type="smallBold"
-            style={{ color: accent, fontVariant: ['tabular-nums'] }}>
-            {sign}
-            {formatRupiah(entry.amount)}
-          </ThemedText>
-        ) : null}
-      </View>
-      {entry ? (
-        <>
-          <ThemedText selectable type="small" themeColor="textSecondary">
-            Last update: {formatDateTime(entry.at)}
-          </ThemedText>
-          {entry.note ? (
-            <ThemedText selectable type="small" themeColor="textSecondary" numberOfLines={1}>
-              {entry.note}
-            </ThemedText>
-          ) : null}
-        </>
-      ) : (
-        <ThemedText type="small" themeColor="textSecondary">
-          Belum ada
-        </ThemedText>
-      )}
+      <ThemedText type="small" themeColor="textSecondary" numberOfLines={1}>
+        {label}
+      </ThemedText>
+      <ThemedText
+        selectable
+        numberOfLines={1}
+        adjustsFontSizeToFit
+        style={{ color, fontSize: 28, lineHeight: 34, fontWeight: 700, fontVariant: ['tabular-nums'] }}>
+        {formatRupiah(amount)}
+      </ThemedText>
     </ThemedView>
   );
 }
