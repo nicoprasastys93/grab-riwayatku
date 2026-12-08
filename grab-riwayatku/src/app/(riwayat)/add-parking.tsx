@@ -239,9 +239,7 @@ export default function AddParkingSheet() {
           backgroundColor: accent,
           opacity: amount <= 0 ? 0.4 : pressed ? 0.75 : 1,
         })}>
-        <ThemedText style={{ color: theme.background, fontWeight: 700 }}>
-          {editing ? 'Simpan Perubahan' : type === 'add' ? 'Simpan Penambahan' : 'Simpan Pengurangan'}
-        </ThemedText>
+        <ThemedText style={{ color: theme.background, fontWeight: 700 }}>Simpan</ThemedText>
       </Pressable>
     </View>
   );
