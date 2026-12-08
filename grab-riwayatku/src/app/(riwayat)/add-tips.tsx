@@ -7,19 +7,14 @@ import { PinPrompt } from '@/components/pin-prompt';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useSheetStyle } from '@/hooks/use-sheet-style';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDateTime, formatRupiah, formatSignedRupiah } from '@/lib/format';
 import { addTip, updateTip, useTipsLedger, validateTip } from '@/lib/tips-ledger';
 
-const SHEET_STYLE = {
-  paddingHorizontal: Spacing.four,
-  paddingTop: Spacing.four,
-  paddingBottom: Spacing.four,
-  gap: Spacing.three,
-} as const;
-
 export default function AddTipsSheet() {
   const theme = useTheme();
+  const sheetStyle = useSheetStyle();
   const tips = useTipsLedger();
 
   // Dengan `id`, sheet ini mengedit catatan yang sudah ada (setelah PIN benar).
@@ -47,7 +42,7 @@ export default function AddTipsSheet() {
 
   if (id && !editing) {
     return (
-      <View style={SHEET_STYLE}>
+      <View style={sheetStyle}>
         <ThemedText themeColor="textSecondary">Catatan tidak ditemukan.</ThemedText>
       </View>
     );
@@ -55,7 +50,7 @@ export default function AddTipsSheet() {
 
   if (!unlocked) {
     return (
-      <View style={SHEET_STYLE}>
+      <View style={sheetStyle}>
         <PinPrompt
           title="Edit Tips"
           description="Masukkan PIN untuk mengubah catatan ini."
@@ -66,7 +61,7 @@ export default function AddTipsSheet() {
   }
 
   return (
-    <View style={SHEET_STYLE}>
+    <View style={sheetStyle}>
       <View style={{ gap: Spacing.half }}>
         <ThemedText style={{ fontSize: 22, lineHeight: 28, fontWeight: 700 }}>
           {editing ? 'Edit Tips' : 'Add Tips'}

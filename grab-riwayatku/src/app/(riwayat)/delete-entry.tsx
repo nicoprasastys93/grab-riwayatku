@@ -6,21 +6,16 @@ import { PinPrompt } from '@/components/pin-prompt';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { Spacing } from '@/constants/theme';
+import { useSheetStyle } from '@/hooks/use-sheet-style';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDateTime, formatRupiah, formatSignedRupiah } from '@/lib/format';
 import { deleteParkingEntry, useParkingLedger } from '@/lib/parking-ledger';
 import { deleteTip, useTipsLedger } from '@/lib/tips-ledger';
 
-const SHEET_STYLE = {
-  paddingHorizontal: Spacing.four,
-  paddingTop: Spacing.four,
-  paddingBottom: Spacing.four,
-  gap: Spacing.three,
-} as const;
-
 /** Hapus satu catatan parkir atau tips setelah PIN benar. */
 export default function DeleteEntrySheet() {
   const theme = useTheme();
+  const sheetStyle = useSheetStyle();
   const ledger = useParkingLedger();
   const tips = useTipsLedger();
   const { kind, id } = useLocalSearchParams<{ kind: 'parking' | 'tip'; id: string }>();
@@ -31,7 +26,7 @@ export default function DeleteEntrySheet() {
 
   if (error) {
     return (
-      <View style={SHEET_STYLE}>
+      <View style={sheetStyle}>
         <ThemedText style={{ fontSize: 22, lineHeight: 28, fontWeight: 700 }}>
           Tidak bisa dihapus
         </ThemedText>
@@ -76,7 +71,7 @@ export default function DeleteEntrySheet() {
 
   if (!summary) {
     return (
-      <View style={SHEET_STYLE}>
+      <View style={sheetStyle}>
         <ThemedText themeColor="textSecondary">Catatan tidak ditemukan.</ThemedText>
       </View>
     );
@@ -92,7 +87,7 @@ export default function DeleteEntrySheet() {
   }
 
   return (
-    <View style={SHEET_STYLE}>
+    <View style={sheetStyle}>
       <PinPrompt
         title="Hapus catatan"
         description="Masukkan PIN untuk menghapus catatan ini. Catatan yang dihapus tidak bisa dikembalikan."

@@ -5,28 +5,23 @@ import { Pressable, View } from 'react-native';
 import { PinEntry, PinPrompt } from '@/components/pin-prompt';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { useSheetStyle } from '@/hooks/use-sheet-style';
 import { useTheme } from '@/hooks/use-theme';
 import { changePin } from '@/lib/pin';
-
-const SHEET_STYLE = {
-  paddingHorizontal: Spacing.four,
-  paddingTop: Spacing.four,
-  paddingBottom: Spacing.four,
-  gap: Spacing.three,
-} as const;
 
 type Step = 'current' | 'new' | 'confirm' | 'done';
 
 /** Ganti PIN: PIN saat ini, lalu PIN baru dua kali. */
 export default function ChangePinSheet() {
   const theme = useTheme();
+  const sheetStyle = useSheetStyle();
   const [step, setStep] = useState<Step>('current');
   const [newPin, setNewPin] = useState('');
   const [mismatch, setMismatch] = useState(false);
 
   if (step === 'done') {
     return (
-      <View style={SHEET_STYLE}>
+      <View style={sheetStyle}>
         <View style={{ gap: Spacing.half }}>
           <ThemedText style={{ fontSize: 22, lineHeight: 28, fontWeight: 700 }}>
             PIN diganti
@@ -54,7 +49,7 @@ export default function ChangePinSheet() {
   }
 
   return (
-    <View style={SHEET_STYLE}>
+    <View style={sheetStyle}>
       {step === 'current' ? (
         <PinPrompt
           key="current"

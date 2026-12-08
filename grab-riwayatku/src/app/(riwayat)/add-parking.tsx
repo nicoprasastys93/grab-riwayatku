@@ -7,6 +7,7 @@ import { AmountInput } from '@/components/amount-input';
 import { PinPrompt } from '@/components/pin-prompt';
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
+import { useSheetStyle } from '@/hooks/use-sheet-style';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDateTime, formatRupiah, formatThousands } from '@/lib/format';
 import {
@@ -23,15 +24,9 @@ const TYPE_OPTIONS: { type: ParkingEntryType; label: string }[] = [
   { type: 'subtract', label: '− Kurangi' },
 ];
 
-const SHEET_STYLE = {
-  paddingHorizontal: Spacing.four,
-  paddingTop: Spacing.four,
-  paddingBottom: Spacing.four,
-  gap: Spacing.three,
-} as const;
-
 export default function AddParkingSheet() {
   const theme = useTheme();
+  const sheetStyle = useSheetStyle();
   const ledger = useParkingLedger();
   const quickAmounts = useQuickAmounts();
 
@@ -84,7 +79,7 @@ export default function AddParkingSheet() {
 
   if (id && !editing) {
     return (
-      <View style={SHEET_STYLE}>
+      <View style={sheetStyle}>
         <ThemedText themeColor="textSecondary">Catatan tidak ditemukan.</ThemedText>
       </View>
     );
@@ -92,7 +87,7 @@ export default function AddParkingSheet() {
 
   if (!unlocked) {
     return (
-      <View style={SHEET_STYLE}>
+      <View style={sheetStyle}>
         <PinPrompt
           title="Edit Parkir"
           description="Masukkan PIN untuk mengubah catatan ini."
@@ -103,7 +98,7 @@ export default function AddParkingSheet() {
   }
 
   return (
-    <View style={SHEET_STYLE}>
+    <View style={sheetStyle}>
       <View style={{ gap: Spacing.half }}>
         <ThemedText style={{ fontSize: 22, lineHeight: 28, fontWeight: 700 }}>
           {editing ? 'Edit Parkir' : 'Add Parking'}

@@ -7,7 +7,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { DateStrip } from '@/components/date-strip';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import {
   dayKey,
@@ -135,11 +135,8 @@ export default function RiwayatScreen() {
     (historyTab !== 'tip' && ledger.history.length > 0) ||
     (historyTab !== 'parking' && tips.history.length > 0);
 
-  // Di iOS, safe area bawah dari NativeTabs sudah mencakup tinggi tab bar (iPhone) dan
-  // tab bar iPad ada di atas, jadi ruang tambahan untuk tab bar hanya diperlukan di Android.
-  const tabInset = Platform.OS === 'android' ? BottomTabInset : 0;
   const footerPaddingBottom =
-    Platform.OS === 'web' ? Spacing.three : safeAreaInsets.bottom + tabInset + Spacing.three;
+    Platform.OS === 'web' ? Spacing.three : safeAreaInsets.bottom + Spacing.three;
 
   const listPlatformStyle = Platform.select({
     android: {
@@ -147,7 +144,7 @@ export default function RiwayatScreen() {
       paddingBottom: Spacing.three,
     },
     web: {
-      paddingTop: Spacing.six + Spacing.four,
+      paddingTop: Spacing.four,
       paddingBottom: Spacing.three,
     },
   });

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AmountInput } from '@/components/amount-input';
 import { ThemedText } from '@/components/themed-text';
@@ -17,6 +18,7 @@ import {
 
 export default function QuickAmountsScreen() {
   const theme = useTheme();
+  const insets = useSafeAreaInsets();
   const amounts = useQuickAmounts();
 
   const [digits, setDigits] = useState('');
@@ -45,7 +47,8 @@ export default function QuickAmountsScreen() {
       contentContainerStyle={{
         paddingHorizontal: Spacing.four,
         paddingTop: Spacing.four,
-        paddingBottom: Spacing.five,
+        // Sheet sampai tepi bawah layar: beri ruang untuk navigation bar / home indicator.
+        paddingBottom: Spacing.five + insets.bottom,
         gap: Spacing.four,
       }}>
       <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.three }}>
