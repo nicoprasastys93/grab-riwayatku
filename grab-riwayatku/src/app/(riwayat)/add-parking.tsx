@@ -12,11 +12,13 @@ import { useTheme } from '@/hooks/use-theme';
 import { formatDateTime, formatRupiah, formatThousands } from '@/lib/format';
 import {
   addParkingFee,
+  parkingTotalBetween,
   subtractParkingFee,
   updateParkingEntry,
   useParkingLedger,
   type ParkingEntryType,
 } from '@/lib/parking-ledger';
+import { addDays, startOfDay } from '@/lib/period';
 import { useQuickAmounts } from '@/lib/quick-amounts';
 
 const TYPE_OPTIONS: { type: ParkingEntryType; label: string }[] = [
@@ -29,6 +31,8 @@ export default function AddParkingSheet() {
   const sheetStyle = useSheetStyle();
   const ledger = useParkingLedger();
   const quickAmounts = useQuickAmounts();
+  const [today] = useState(() => startOfDay(Date.now()));
+  const todayTotal = parkingTotalBetween(ledger.history, today, addDays(today, 1));
 
   // Dengan `id`, sheet ini mengedit catatan yang sudah ada (setelah PIN benar).
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -106,7 +110,7 @@ export default function AddParkingSheet() {
         <ThemedText type="small" themeColor="textSecondary" selectable>
           {editing
             ? `Dicatat ${formatDateTime(editing.at)}`
-            : `Total saat ini ${formatRupiah(ledger.balance)}`}
+            : `Total hari ini ${formatRupiah(todayTotal)}`}
         </ThemedText>
       </View>
 

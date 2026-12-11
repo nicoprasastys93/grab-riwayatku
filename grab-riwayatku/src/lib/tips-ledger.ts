@@ -42,7 +42,8 @@ export type TipResult = { ok: true; entry: TipEntry } | { ok: false; error: stri
 /** Pesan validasi untuk pasangan uang dikasih / harga, atau null bila valid. */
 export function validateTip(given: number, price: number): string | null {
   if (!Number.isFinite(given) || given <= 0) return 'Masukkan uang yang dikasih.';
-  if (!Number.isFinite(price) || price <= 0) return 'Masukkan harga sebenarnya.';
+  // Harga boleh 0, mis. penumpang memberi uang tanpa ada tarif.
+  if (!Number.isFinite(price) || price < 0) return 'Masukkan harga sebenarnya.';
   if (given === price) return 'Uang yang dikasih sama dengan harga, tidak ada selisih.';
   return null;
 }

@@ -46,9 +46,12 @@ export function formatThousands(value: number) {
     .replace(/\B(?=(\d{3})+(?!\d))/g, '.');
 }
 
-/** Ambil angka saja dari input, tanpa nol di depan: "Rp 01.200x" -> "1200" */
+/**
+ * Ambil angka saja dari input, tanpa nol di depan: "Rp 01.200x" -> "1200".
+ * Nol tunggal tetap dipertahankan ("0" -> "0") supaya nominal 0 bisa diisi.
+ */
 export function toDigits(text: string, maxDigits = 12) {
-  return text.replace(/\D/g, '').replace(/^0+/, '').slice(0, maxDigits);
+  return text.replace(/\D/g, '').replace(/^0+(?=\d)/, '').slice(0, maxDigits);
 }
 
 /** 12000 -> "Rp 12.000", -12000 -> "−Rp 12.000" */

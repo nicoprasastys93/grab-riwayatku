@@ -3,6 +3,7 @@ import { useSyncExternalStore } from 'react';
 import { formatDateTime } from '@/lib/format';
 import { createId } from '@/lib/id';
 import { createLocalStore } from '@/lib/local-store';
+import { addDays, startOfDay } from '@/lib/period';
 
 export type ParkingEntryType = 'add' | 'subtract';
 
@@ -13,12 +14,11 @@ export type ParkingEntry = {
   note: string;
   /** Waktu pencatatan (epoch ms). */
   at: number;
-  /** Total biaya parkir setelah transaksi ini. */
+  /** Total biaya parkir hari itu setelah transaksi ini (mulai dari 0 tiap hari). */
   balanceAfter: number;
 };
 
 export type ParkingLedger = {
-  balance: number;
   lastAdd: ParkingEntry | null;
   lastSubtract: ParkingEntry | null;
   history: ParkingEntry[];
@@ -28,7 +28,6 @@ const STORAGE_KEY = 'parking-ledger:v1';
 const MAX_HISTORY = 200;
 
 const EMPTY_LEDGER: ParkingLedger = {
-  balance: 0,
   lastAdd: null,
   lastSubtract: null,
   history: [],
@@ -47,10 +46,13 @@ function record(type: ParkingEntryType, amount: number, note: string): ParkingRe
   }
 
   const current = store.get();
-  const balanceAfter = type === 'add' ? current.balance + amount : current.balance - amount;
+  const now = Date.now();
+  const today = startOfDay(now);
+  const todayTotal = parkingTotalBetween(current.history, today, addDays(today, 1));
+  const balanceAfter = type === 'add' ? todayTotal + amount : todayTotal - amount;
 
   if (balanceAfter < 0) {
-    return { ok: false, error: 'Nominal pengurangan melebihi total biaya parkir.' };
+    return { ok: false, error: 'Nominal pengurangan melebihi total biaya parkir hari ini.' };
   }
 
   const entry: ParkingEntry = {
@@ -58,12 +60,11 @@ function record(type: ParkingEntryType, amount: number, note: string): ParkingRe
     type,
     amount,
     note: note.trim(),
-    at: Date.now(),
+    at: now,
     balanceAfter,
   };
 
   store.set({
-    balance: balanceAfter,
     lastAdd: type === 'add' ? entry : current.lastAdd,
     lastSubtract: type === 'subtract' ? entry : current.lastSubtract,
     history: [entry, ...current.history].slice(0, MAX_HISTORY),
@@ -80,42 +81,54 @@ export function subtractParkingFee(amount: number, note = '') {
   return record('subtract', amount, note);
 }
 
-/** Total biaya parkir sebelum transaksi tertua yang masih tersimpan (riwayat dibatasi MAX_HISTORY). */
-function balanceBeforeOldest(history: ParkingEntry[]) {
-  const oldest = history[history.length - 1];
-  if (!oldest) return 0;
-  return oldest.type === 'add'
-    ? oldest.balanceAfter - oldest.amount
-    : oldest.balanceAfter + oldest.amount;
-}
-
-/** Total biaya parkir tepat sebelum `time`: saldo setelah transaksi terakhir sebelum waktu itu. */
-export function parkingBalanceBefore(history: ParkingEntry[], time: number) {
-  const entry = history.find((e) => e.at < time);
-  return entry ? entry.balanceAfter : balanceBeforeOldest(history);
+/** Total bersih biaya parkir (tambah − kurang) dari transaksi dalam rentang [start, end). */
+export function parkingTotalBetween(history: ParkingEntry[], start: number, end: number) {
+  let total = 0;
+  for (const entry of history) {
+    if (entry.at >= start && entry.at < end) {
+      total += entry.type === 'add' ? entry.amount : -entry.amount;
+    }
+  }
+  return total;
 }
 
 /**
- * Hitung ulang total setelah tiap transaksi, dari yang tertua, lalu simpan.
- * Gagal bila total sempat minus, sama seperti aturan saat mencatat pengurangan.
+ * Total biaya parkir hari itu setelah tiap transaksi, sejajar dengan `history` (terbaru dulu).
+ * Total mulai lagi dari 0 setiap pergantian hari.
  */
-function rebuildAndSave(history: ParkingEntry[], base: number): { ok: true } | { ok: false; error: string } {
-  const rebuilt: ParkingEntry[] = new Array(history.length);
-  let balance = base;
+export function dailyRunningTotals(history: ParkingEntry[]) {
+  const totals: number[] = new Array(history.length);
+  let day = Number.NaN;
+  let total = 0;
   for (let i = history.length - 1; i >= 0; i--) {
     const entry = history[i];
-    balance = entry.type === 'add' ? balance + entry.amount : balance - entry.amount;
-    if (balance < 0) {
-      return {
-        ok: false,
-        error: `Total biaya parkir jadi minus pada ${formatDateTime(entry.at)}.`,
-      };
+    const entryDay = startOfDay(entry.at);
+    if (entryDay !== day) {
+      day = entryDay;
+      total = 0;
     }
-    rebuilt[i] = { ...entry, balanceAfter: balance };
+    total += entry.type === 'add' ? entry.amount : -entry.amount;
+    totals[i] = total;
+  }
+  return totals;
+}
+
+/**
+ * Hitung ulang total harian setelah tiap transaksi, lalu simpan.
+ * Gagal bila total suatu hari sempat minus, sama seperti aturan saat mencatat pengurangan.
+ */
+function rebuildAndSave(history: ParkingEntry[]): { ok: true } | { ok: false; error: string } {
+  const totals = dailyRunningTotals(history);
+  const negativeAt = totals.findIndex((total) => total < 0);
+  if (negativeAt !== -1) {
+    return {
+      ok: false,
+      error: `Total biaya parkir jadi minus pada ${formatDateTime(history[negativeAt].at)}.`,
+    };
   }
 
+  const rebuilt = history.map((entry, i) => ({ ...entry, balanceAfter: totals[i] }));
   store.set({
-    balance,
     lastAdd: rebuilt.find((e) => e.type === 'add') ?? null,
     lastSubtract: rebuilt.find((e) => e.type === 'subtract') ?? null,
     history: rebuilt,
@@ -138,7 +151,7 @@ export function updateParkingEntry(
     return { ok: false, error: 'Catatan tidak ditemukan.' };
   }
   const next = history.map((e) => (e.id === id ? { ...e, type, amount, note: note.trim() } : e));
-  return rebuildAndSave(next, balanceBeforeOldest(history));
+  return rebuildAndSave(next);
 }
 
 export function deleteParkingEntry(id: string): { ok: true } | { ok: false; error: string } {
@@ -146,10 +159,7 @@ export function deleteParkingEntry(id: string): { ok: true } | { ok: false; erro
   if (!history.some((e) => e.id === id)) {
     return { ok: false, error: 'Catatan tidak ditemukan.' };
   }
-  return rebuildAndSave(
-    history.filter((e) => e.id !== id),
-    balanceBeforeOldest(history),
-  );
+  return rebuildAndSave(history.filter((e) => e.id !== id));
 }
 
 export function useParkingLedger() {

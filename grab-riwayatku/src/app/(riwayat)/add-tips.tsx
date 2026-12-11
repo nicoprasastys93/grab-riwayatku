@@ -10,12 +10,19 @@ import { Spacing } from '@/constants/theme';
 import { useSheetStyle } from '@/hooks/use-sheet-style';
 import { useTheme } from '@/hooks/use-theme';
 import { formatDateTime, formatRupiah, formatSignedRupiah } from '@/lib/format';
+import { addDays, startOfDay } from '@/lib/period';
 import { addTip, updateTip, useTipsLedger, validateTip } from '@/lib/tips-ledger';
 
 export default function AddTipsSheet() {
   const theme = useTheme();
   const sheetStyle = useSheetStyle();
   const tips = useTipsLedger();
+  const [today] = useState(() => startOfDay(Date.now()));
+  const tomorrow = addDays(today, 1);
+  const todayTotal = tips.history.reduce(
+    (sum, e) => (e.at >= today && e.at < tomorrow ? sum + e.amount : sum),
+    0,
+  );
 
   // Dengan `id`, sheet ini mengedit catatan yang sudah ada (setelah PIN benar).
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -28,7 +35,8 @@ export default function AddTipsSheet() {
   const given = givenDigits ? Number(givenDigits) : 0;
   const price = priceDigits ? Number(priceDigits) : 0;
   const tip = given - price;
-  const bothFilled = given > 0 && price > 0;
+  // Harga boleh 0, jadi "terisi" berarti kolomnya tidak kosong (bukan > 0).
+  const bothFilled = given > 0 && priceDigits !== '';
   // Pesan error baru muncul setelah kedua kolom terisi, supaya tidak mengganggu saat mengetik.
   const error = bothFilled ? validateTip(given, price) : null;
   const canSave = bothFilled && !error;
@@ -69,7 +77,7 @@ export default function AddTipsSheet() {
         <ThemedText type="small" themeColor="textSecondary" selectable>
           {editing
             ? `Dicatat ${formatDateTime(editing.at)}`
-            : `Total tips saat ini ${formatRupiah(tips.total)}`}
+            : `Total tips hari ini ${formatRupiah(todayTotal)}`}
         </ThemedText>
       </View>
 

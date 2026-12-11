@@ -16,7 +16,12 @@ import {
   formatSignedRupiah,
   formatTime,
 } from '@/lib/format';
-import { parkingBalanceBefore, useParkingLedger, type ParkingEntry } from '@/lib/parking-ledger';
+import {
+  dailyRunningTotals,
+  parkingTotalBetween,
+  useParkingLedger,
+  type ParkingEntry,
+} from '@/lib/parking-ledger';
 import { addDays, periodOf, startOfDay, type Period, type PeriodMode } from '@/lib/period';
 import { useTipsLedger, type TipEntry } from '@/lib/tips-ledger';
 
@@ -98,6 +103,15 @@ export default function RiwayatScreen() {
     return () => subscription.remove();
   }, []);
 
+  // Juga saat app tetap terbuka melewati tengah malam: cek tiap menit apakah harinya berganti.
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const now = startOfDay(Date.now());
+      setToday((current) => (current === now ? current : now));
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
   const period = periodOf(mode, selectedDay ?? today);
   const isCurrentPeriod = period.end > today;
   // Catatan baru selalu tercatat sekarang, jadi hanya boleh ditambah saat yang dipilih hari ini.
@@ -126,7 +140,10 @@ export default function RiwayatScreen() {
   const parkingInPeriod = ledger.history.filter((e) => inPeriod(e.at));
   const tipsInPeriod = tips.history.filter((e) => inPeriod(e.at));
 
-  const parkingBalance = parkingBalanceBefore(ledger.history, period.end);
+  // Total parkir dihitung per periode yang dipilih (seperti tips), bukan saldo sejak awal.
+  const parkingTotal = parkingTotalBetween(ledger.history, period.start, period.end);
+  const runningTotals = dailyRunningTotals(ledger.history);
+  const parkingTotalAfter = new Map(ledger.history.map((e, i) => [e.id, runningTotals[i]]));
   const tipsTotal = tipsInPeriod.reduce((sum, e) => sum + e.amount, 0);
 
   const sections = groupByDay(toHistoryItems(historyTab, parkingInPeriod, tipsInPeriod));
@@ -195,8 +212,8 @@ export default function RiwayatScreen() {
             <View style={{ flexDirection: 'row', gap: Spacing.two }}>
               <TotalTile
                 label="Total biaya parkir"
-                amount={parkingBalance}
-                color={theme.text}
+                amount={parkingTotal}
+                color={parkingTotal < 0 ? theme.negative : theme.text}
               />
               <TotalTile
                 label="Total tips"
@@ -227,6 +244,7 @@ export default function RiwayatScreen() {
         renderItem={({ item, index, section }) => (
           <HistoryRow
             item={item}
+            parkingTotalAfter={item.kind === 'parking' ? parkingTotalAfter.get(item.entry.id) : undefined}
             isFirst={index === 0}
             isLast={index === section.data.length - 1}
             onEdit={() =>
@@ -441,12 +459,15 @@ function TotalTile({ label, amount, color }: { label: string; amount: number; co
 
 function HistoryRow({
   item,
+  parkingTotalAfter,
   isFirst,
   isLast,
   onEdit,
   onDelete,
 }: {
   item: HistoryItem;
+  /** Total biaya parkir hari itu setelah transaksi ini. */
+  parkingTotalAfter?: number;
   isFirst: boolean;
   isLast: boolean;
   onEdit: () => void;
@@ -469,7 +490,7 @@ function HistoryRow({
     title = item.entry.note || (isAdd ? 'Penambahan' : 'Pengurangan');
     amountText = `${isAdd ? '+' : '−'}${formatRupiah(item.entry.amount)}`;
     amountColor = isAdd ? theme.positive : theme.negative;
-    detail = `Total ${formatRupiah(item.entry.balanceAfter)}`;
+    detail = `Total ${formatRupiah(parkingTotalAfter ?? item.entry.balanceAfter)}`;
   }
 
   return (
